@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Умный участок — мониторинг загородного участка</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F6F8FA; --card: #FFFFFF; --border: #E2E8F0;
+    --text: #1F2937; --sub: #6B7280;
+    --green: #10B981; --green-bg: #F0FDF4;
+    --red: #DC2626; --red-bg: #FEF2F2;
+    --blue: #3B82F6; --blue-bg: #EFF6FF;
+    --amber-bg: #FFF7ED;
+  }
+  body {
+    font-family: -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: clamp(12px, 3vw, 28px); }
+
+  header {
+    background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+    color: #fff; border-radius: 14px; padding: clamp(18px, 4vw, 32px);
+    margin-bottom: 20px;
+  }
+  header .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: clamp(1.3rem, 4vw, 2rem); font-weight: 800; letter-spacing: .3px; }
+  header .live-badge {
+    background: rgba(16,185,129,.2); color: #6EE7B7; font-size: .75rem; font-weight: 700;
+    padding: 4px 12px; border-radius: 20px; border: 1px solid rgba(16,185,129,.4);
+  }
+  header .live-badge.off { background: rgba(239,68,68,.15); color: #FCA5A5; border-color: rgba(239,68,68,.4); }
+  header .meta { font-size: .8rem; color: #94A3B8; margin-top: 8px; }
+
+  nav { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  nav button {
+    font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer;
+    background: var(--card); color: var(--sub);
+    border: 1.5px solid var(--border); border-radius: 10px; padding: 9px 16px;
+    transition: all .15s;
+  }
+  nav button.active { background: var(--blue-bg); color: #1D4ED8; border-color: var(--blue); }
+  section { display: none; }
+  section.visible { display: block; }
+
+  .card {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 14px;
+    padding: clamp(14px, 3vw, 24px); margin-bottom: 16px;
+  }
+  .card h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+  .card .hint { font-size: .78rem; color: var(--sub); margin-bottom: 12px; }
+
+  .plan-box { width: 100%; overflow-x: auto; }
+  svg.plan { width: 100%; height: auto; min-width: 560px; display: block; }
+  svg.plan text { pointer-events: none; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .stat .label { font-size: .7rem; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; }
+  .stat .value { font-size: 1.3rem; font-weight: 800; margin-top: 2px; }
+  .stat .value.ok { color: #047857; }
+  .stat .value.warn { color: #B45309; }
+  .stat .value.bad { color: #B91C1C; }
+
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; }
+  .controls button {
+    font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer;
+    border-radius: 10px; padding: 12px 22px; border: none; color: #fff;
+  }
+  .controls button:hover { opacity: .9; }
+  .controls button:disabled { opacity: .5; cursor: wait; }
+  .btn-open { background: #2563EB; }
+  .btn-close { background: #111827; }
+  .window-state {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 14px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px;
+    font-size: .9rem; font-weight: 600;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+  .dot.open { background: var(--red); }
+
+  .table-box { width: 100%; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; min-width: 560px; }
+  th { text-align: left; font-size: .72rem; text-transform: uppercase; color: var(--sub);
+       border-bottom: 2px solid var(--border); padding: 8px 10px; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  .tag { font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 12px; }
+  .tag.open { background: var(--red-bg); color: #B91C1C; }
+  .tag.closed { background: var(--green-bg); color: #047857; }
+  .tag.cmd { background: var(--blue-bg); color: #1D4ED8; }
+
+  .rec { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .rec:last-child { border-bottom: none; }
+  .rec .icon { font-size: 1.2rem; flex-shrink: 0; }
+  .rec p { font-size: .88rem; }
+  .rec .when { font-size: .72rem; color: var(--sub); margin-top: 2px; }
+
+  .empty { text-align: center; color: var(--sub); padding: 20px; font-size: .88rem; }
+
+  footer {
+    text-align: center; font-size: .78rem; color: var(--sub);
+    padding: 18px 8px 26px;
+  }
+  footer a { color: #2563EB; text-decoration: none; }
+
+  @media (max-width: 640px) {
+    .controls button { width: 100%; }
+    header .top { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="top">
+      <h1>⌂ Умный участок</h1>
+      <span class="live-badge off" id="live-badge">● нет связи с базой</span>
+    </div>
+    <div class="meta">Загородный участок · пилотный модуль: гараж ·
+      обновлено: <span id="last-update">никогда</span> ·
+      ESP32 + Firebase + GitHub Pages</div>
+  </header>
+
+  <nav>
+    <button class="active" data-tab="plan">План участка</button>
+    <button data-tab="history">История событий</button>
+    <button data-tab="control">Управление</button>
+    <button data-tab="recs">Рекомендации</button>
+  </nav>
+
+  <!-- ===== ПЛАН ===== -->
+  <section id="plan" class="visible">
+    <div class="card">
+      <h2>План участка</h2>
+      <div class="hint">Пилотный модуль установлен в гараже. Остальные постройки — в плане тиражирования.</div>
+      <div class="plan-box">
+        <svg class="plan" viewBox="0 0 860 400" xmlns="http://www.w3.org/2000/svg">
+          <rect x="0" y="0" width="860" height="400" fill="#FAFBFC"/>
+          <path d="M 90 400 L 90 260 L 440 260 L 440 400" fill="#EEF1F4" stroke="#C4CCD4" stroke-width="1.5"/>
+
+          <!-- Дом (демо) -->
+          <rect x="110" y="55" width="235" height="170" fill="#FFF" stroke="#B9C2CC" stroke-width="2" rx="3"/>
+          <text x="227" y="95" font-size="15" font-weight="700" fill="#5B6470" text-anchor="middle">Дом</text>
+          <rect x="207" y="180" width="42" height="45" fill="#F1F5F9" stroke="#B9C2CC" stroke-width="1.5"/>
+          <text x="228" y="206" font-size="10" font-weight="600" fill="#5B6470" text-anchor="middle">закрыта</text>
+          <text x="228" y="163" font-size="10" fill="#5B6470" text-anchor="middle">21,9 °C</text>
+          <text x="228" y="240" font-size="9" fill="#9AA3AF" text-anchor="middle">в плане тиража</text>
+
+          <!-- Гараж (ПИЛОТ — живой) -->
+          <rect x="495" y="55" width="185" height="125" fill="#F0FDF4" stroke="#10B981" stroke-width="3" rx="3"/>
+          <text x="587" y="95" font-size="15" font-weight="800" fill="#065F46" text-anchor="middle">Гараж</text>
+          <rect x="553" y="128" width="70" height="44" id="garage-door" fill="#10B981" stroke="#059669" stroke-width="1.5" rx="2"/>
+          <text x="588" y="154" font-size="10" font-weight="700" fill="#FFF" text-anchor="middle" id="garage-door-text">закрыта</text>
+          <text x="588" y="123" font-size="10" fill="#334155" text-anchor="middle" id="garage-temp">— °C</text>
+          <text x="588" y="200" font-size="9.5" font-weight="700" fill="#059669" text-anchor="middle" id="garage-status">● пилотный модуль · онлайн</text>
+
+          <!-- Бытовка (демо) -->
+          <rect x="130" y="290" width="125" height="85" fill="#FFF" stroke="#B9C2CC" stroke-width="2" rx="3"/>
+          <text x="192" y="322" font-size="13" font-weight="700" fill="#5B6470" text-anchor="middle">Бытовка</text>
+          <rect x="170" y="340" width="42" height="32" fill="#F1F5F9" stroke="#B9C2CC" stroke-width="1.5"/>
+          <text x="191" y="359" font-size="9" font-weight="600" fill="#5B6470" text-anchor="middle">закрыта</text>
+          <text x="192" y="336" font-size="9" fill="#5B6470" text-anchor="middle">14,8 °C</text>
+          <text x="192" y="387" font-size="9" fill="#9AA3AF" text-anchor="middle">в плане тиража</text>
+
+          <!-- Сарай (демо) -->
+          <rect x="665" y="215" width="150" height="125" fill="#FFF" stroke="#B9C2CC" stroke-width="2" rx="3"/>
+          <text x="740" y="257" font-size="14" font-weight="700" fill="#5B6470" text-anchor="middle">Сарай</text>
+          <rect x="712" y="290" width="56" height="38" fill="#F1F5F9" stroke="#B9C2CC" stroke-width="1.5"/>
+          <text x="740" y="312" font-size="9" font-weight="600" fill="#5B6470" text-anchor="middle">закрыта</text>
+          <text x="740" y="285" font-size="9" fill="#5B6470" text-anchor="middle">9,3 °C</text>
+          <text x="740" y="353" font-size="9" fill="#9AA3AF" text-anchor="middle">в плане тиража</text>
+
+          <rect x="20" y="360" width="13" height="13" fill="#10B981" rx="2"/>
+          <text x="40" y="371" font-size="10" fill="#5B6470">дверь закрыта</text>
+          <rect x="135" y="360" width="13" height="13" fill="#EF4444" rx="2"/>
+          <text x="155" y="371" font-size="10" fill="#5B6470">дверь открыта</text>
+          <rect x="250" y="360" width="13" height="13" fill="#F0FDF4" stroke="#10B981" stroke-width="2" rx="2"/>
+          <text x="270" y="371" font-size="10" fill="#5B6470">пилотный модуль</text>
+        </svg>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="label">Дверь гаража</div><div class="value" id="stat-door">—</div></div>
+        <div class="stat"><div class="label">Температура · гараж</div><div class="value" id="stat-temp">— °C</div></div>
+        <div class="stat"><div class="label">Последний замер</div><div class="value" id="stat-time">—</div></div>
+        <div class="stat"><div class="label">Команда в очереди</div><div class="value" id="stat-cmd">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== ИСТОРИЯ ===== -->
+  <section id="history">
+    <div class="card">
+      <h2>История событий</h2>
+      <div class="hint">Последние события из Firebase (живые данные с ESP32). Обновляется автоматически.</div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Время</th><th>Постройка</th><th>Событие</th><th>Температура</th></tr></thead>
+          <tbody id="history-body"><tr><td colspan="4" class="empty">Загрузка…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== УПРАВЛЕНИЕ ===== -->
+  <section id="control">
+    <div class="card">
+      <h2>Управление окном · гараж</h2>
+      <div class="hint">Команда ставится в очередь: ESP32 получит её при следующем выходе на связь (раз в 5 минут).</div>
+      <div class="controls">
+        <button class="btn-open" id="btn-open" onclick="sendCmd('open_window')">Открыть окно</button>
+        <button class="btn-close" id="btn-close" onclick="sendCmd('close_window')">Закрыть окно</button>
+      </div>
+      <div class="window-state"><span class="dot" id="win-dot"></span><span id="win-text">Окно: неизвестно</span></div>
+      <div class="hint" style="margin-top:10px" id="cmd-log">Команд пока не отправлено.</div>
+    </div>
+  </section>
+
+  <!-- ===== РЕКОМЕНДАЦИИ ===== -->
+  <section id="recs">
+    <div class="card">
+      <h2>Рекомендации</h2>
+      <div class="hint">Автоматические советы на основе показаний датчиков.</div>
+      <div id="recs-body">
+        <div class="empty">Загрузка…</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Проектная работа · Умный участок · 2026<br>
+    ESP32 · Deep Sleep · Firebase Realtime Database · GitHub Pages — сайт работает без локального ПК
+  </footer>
+</div>
+
+<script>
+  // ==================================================================
+  //  НАСТРОЙКИ Firebase — заполни значениями из консоли Firebase.
+  //  Бо?льшая часть берётся из Project settings → General → Your apps.
+  //  databaseURL — это URL базы (из Realtime Database).
+  // ==================================================================
+  var FIREBASE = {
+    apiKey:            "AIzaSyВСТАВЬ_СВОЙ_API_KEY",
+    databaseURL:       "https://smart-plot-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId:          "smart-plot",
+    sensorId:           "garage"     // должен совпадать с SENSOR_ID в прошивке
+  };
+
+  // ==================================================================
+  //  Вспомогательные функции
+  // ==================================================================
+  function $(id) { return document.getElementById(id); }
+
+  // GET из Firebase: путь вида "/sensors/garage/last"
+  function fbGet(path) {
+    return fetch(FIREBASE.databaseURL + path + ".json")
+      .then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .catch(function(e) {
+        console.warn("fbGet " + path + " -> " + e.message);
+        return null;
+      });
+  }
+
+  // PUT в Firebase
+  function fbPut(path, value) {
+    return fetch(FIREBASE.databaseURL + path + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value)
+    }).then(function(r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).catch(function(e) {
+      console.warn("fbPut " + path + " -> " + e.message);
+    });
+  }
+
+  // превращаем unix ts в человекочитаемое время
+  function formatTime(ts) {
+    if (!ts) return "—";
+    var d = new Date(ts * 1000);
+    var now = new Date();
+    var sameDay = d.toDateString() === now.toDateString();
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mm = String(d.getMinutes()).padStart(2, "0");
+    if (sameDay) return "сегодня, " + hh + ":" + mm;
+    var dd = String(d.getDate()).padStart(2, "0");
+    var mo = String(d.getMonth() + 1).padStart(2, "0");
+    return dd + "." + mo + ", " + hh + ":" + mm;
+  }
+
+  function ago(ts) {
+    if (!ts) return "никогда";
+    var diff = Math.floor(Date.now() / 1000) - ts;
+    if (diff < 60)    return diff + " сек назад";
+    if (diff < 3600)  return Math.floor(diff/60) + " мин назад";
+    if (diff < 86400) return Math.floor(diff/3600) + " ч назад";
+    return Math.floor(diff/86400) + " дн назад";
+  }
+
+  // ==================================================================
+  //  Состояние
+  // ==================================================================
+  var lastState = null;     // {status, temp, ts}
+  var lastWindowCmd = "";   // что записано в commands/garage/pending
+  var pollTimer = null;
+
+  // ==================================================================
+  //  Рендер: план + статистика
+  // ==================================================================
+  function updatePlan(state) {
+    if (!state) {
+      $("garage-temp").textContent = "— °C";
+      $("garage-door-text").textContent = "нет данных";
+      $("garage-status").textContent = "● нет связи с датчиком";
+      $("garage-status").setAttribute("fill", "#B45309");
+      return;
+    }
+    var open = (state.status === "open");
+    var temp = (state.temp == null) ? "—" : state.temp.toFixed(1) + " °C";
+    $("garage-temp").textContent = temp;
+    var door = $("garage-door");
+    if (open) {
+      door.setAttribute("fill", "#EF4444");
+      $("garage-door-text").textContent = "ОТКРЫТА";
+    } else {
+      door.setAttribute("fill", "#10B981");
+      $("garage-door-text").textContent = "закрыта";
+    }
+    // индикатор «онлайн»: если последнее обновление < 10 минут назад
+    var ageSec = Math.floor(Date.now()/1000) - (state.ts || 0);
+    if (ageSec < 600) {
+      $("garage-status").textContent = "● пилотный модуль · онлайн";
+      $("garage-status").setAttribute("fill", "#059669");
+    } else {
+      $("garage-status").textContent = "● нет связи " + ago(state.ts);
+      $("garage-status").setAttribute("fill", "#B45309");
+    }
+
+    // статистика
+    $("stat-door").textContent = open ? "ОТКРЫТА" : "закрыта";
+    $("stat-door").className = "value " + (open ? "bad" : "ok");
+    $("stat-temp").textContent = temp;
+    $("stat-time").textContent = ago(state.ts);
+    $("last-update").textContent = ago(state.ts);
+  }
+
+  // ==================================================================
+  //  История событий
+  // ==================================================================
+  function tagFor(ev) {
+    if (ev === "open")                return '<span class="tag open">дверь открыта</span>';
+    if (ev === "closed")              return '<span class="tag closed">дверь закрыта</span>';
+    if (ev === "cmd_open_window")     return '<span class="tag cmd">команда: открыть окно</span>';
+    if (ev === "cmd_close_window")    return '<span class="tag cmd">команда: закрыть окно</span>';
+    return '<span class="tag cmd">' + ev + '</span>';
+  }
+
+  function renderHistory(items) {
+    var tb = $("history-body");
+    if (!items || items.length === 0) {
+      tb.innerHTML = '<tr><td colspan="4" class="empty">Событий пока нет. Подожди первого замера с ESP32.</td></tr>';
+      return;
+    }
+    items.sort(function(a,b){ return (b.ts||0) - (a.ts||0); });
+    items = items.slice(0, 15);
+    tb.innerHTML = "";
+    items.forEach(function(h) {
+      var tr = document.createElement("tr");
+      var tempStr = (h.temp == null) ? "—" : h.temp.toFixed(1) + " °C";
+      tr.innerHTML =
+        "<td>" + formatTime(h.ts) + "</td>" +
+        "<td>гараж</td>" +
+        "<td>" + tagFor(h.ev) + "</td>" +
+        "<td>" + tempStr + "</td>";
+      tb.appendChild(tr);
+    });
+  }
+
+  // ==================================================================
+  //  Управление окном: отправить команду в Firebase
+  // ==================================================================
+  function sendCmd(action) {
+    var btn = (action === "open_window") ? $("btn-open") : $("btn-close");
+    btn.disabled = true;
+    var label = (action === "open_window") ? "открыть окно" : "закрыть окно";
+    fbPut("/commands/" + FIREBASE.sensorId + "/pending", action).then(function() {
+      lastWindowCmd = action;
+      var now = new Date();
+      var hh = String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0");
+      $("cmd-log").textContent =
+        "Команда «" + label + "» поставлена в очередь · " + hh +
+        " · ESP32 получит её при следующем выходе на связь (до 5 мин)";
+      updateWindowState(action);
+      btn.disabled = false;
+    });
+  }
+  // экспортируем в window, чтобы onclick в HTML работал
+  window.sendCmd = sendCmd;
+
+  function updateWindowState(cmd) {
+    var dot = $("win-dot");
+    var txt = $("win-text");
+    if (cmd === "open_window")     { dot.className = "dot open";   txt.textContent = "Окно: откроется (команда в очереди)"; }
+    else if (cmd === "close_window"){ dot.className = "dot";        txt.textContent = "Окно: закроется (команда в очереди)"; }
+    else                          { dot.className = "dot";        txt.textContent = "Окно: команда не задана"; }
+    $("stat-cmd").textContent = cmd ? cmd.replace("_"," ") : "нет";
+  }
+
+  // ==================================================================
+  //  Рекомендации (строятся из живых данных)
+  // ==================================================================
+  function renderRecs(state) {
+    var box = $("recs-body");
+    box.innerHTML = "";
+    if (!state) {
+      box.innerHTML = '<div class="empty">Нет данных — дождитесь первого замера с ESP32.</div>';
+      return;
+    }
+    var recs = [];
+    var t = state.temp;
+    var open = (state.status === "open");
+    var ageMin = Math.floor((Date.now()/1000 - (state.ts||0))/60);
+
+    if (open) {
+      recs.push({ icon: "🚪", text: "Дверь гаража ОТКРЫТА — проверь, всё ли в порядке, и закрой, если уехал.", when: "сейчас" });
+    } else {
+      recs.push({ icon: "✅", text: "Все двери участка закрыты. Доезжаю до дачи спокойно — гараж под контролем.", when: "сейчас" });
+    }
+    if (t != null) {
+      if (t < 5)        recs.push({ icon: "❄️", text: "В гараже " + t.toFixed(1) + " °C — если храните краски или жидкости, занесите их в дом: замёрзнут при −5 °C.", when: "сейчас" });
+      else if (t > 30)  recs.push({ icon: "🔥", text: "В гараже " + t.toFixed(1) + " °C — жарко. Открой окно для проветривания (кнопка выше).", when: "сейчас" });
+      else              recs.push({ icon: "🌡️", text: "В гараже " + t.toFixed(1) + " °C — для хранения инструмента и красок это норма.", when: "сейчас" });
+    }
+    if (ageMin > 10 && state.ts) {
+      recs.push({ icon: "⚠️", text: "Датчик не выходил на связь уже " + ageMin + " мин. Проверь Wi-Fi и заряд аккумулятора.", when: ago(state.ts) });
+    }
+    recs.forEach(function(r) {
+      var div = document.createElement("div");
+      div.className = "rec";
+      div.innerHTML = '<span class="icon">' + r.icon + '</span><div><p>' + r.text +
+                      '</p><div class="when">' + r.when + ' · датчик «' + FIREBASE.sensorId + '»</div></div>';
+      box.appendChild(div);
+    });
+  }
+
+  // ==================================================================
+  //  Главный цикл опроса
+  // ==================================================================
+  function pollOnce() {
+    var pLast   = fbGet("/sensors/" + FIREBASE.sensorId + "/last");
+    var pCmd    = fbGet("/commands/" + FIREBASE.sensorId + "/pending");
+    var pHist   = fbGet("/history/" + FIREBASE.sensorId);
+
+    pLast.then(function(state) {
+      lastState = state;
+      updatePlan(state);
+      renderRecs(state);
+      $("live-badge").className = "live-badge";
+      $("live-badge").textContent = "● онлайн";
+    }).catch(function() {
+      $("live-badge").className = "live-badge off";
+      $("live-badge").textContent = "● нет связи с базой";
+    });
+
+    pCmd.then(function(cmd) {
+      lastWindowCmd = cmd || "";
+      updateWindowState(lastWindowCmd);
+    });
+
+    pHist.then(function(obj) {
+      if (!obj) { renderHistory([]); return; }
+      var arr = [];
+      Object.keys(obj).forEach(function(k) { arr.push(obj[k]); });
+      renderHistory(arr);
+    });
+  }
+
+  // ==================================================================
+  //  Запуск
+  // ==================================================================
+  document.querySelectorAll("nav button").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      document.querySelectorAll("nav button").forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      document.querySelectorAll("section").forEach(function(s){ s.classList.remove("visible"); });
+      $(btn.dataset.tab).classList.add("visible");
+    });
+  });
+
+  pollOnce();
+  pollTimer = setInterval(pollOnce, 10000);   // каждые 10 секунд
+</script>
+</body>
+</html>
